@@ -9,4 +9,4 @@ export const firebaseConfig = {
 export const CHILD_DOCUMENT_ID = "child1";
 export const CLOUD_ENABLED = true; // Set true only after Auth, Firestore & rules are configured.
 // UID of the child's Firebase Authentication account (not the email address).
-export const CHILD_AUTH_UID = "aZPmDML1swQMDuVmFU5baeESozu1";
+export const CHILD_AUTH_UID = "zf3R5TXsxEYPs2I8tuWlrwpsfNE2";
