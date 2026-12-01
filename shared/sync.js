@@ -4,7 +4,7 @@ import {getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPer
 import {getFirestore, doc, getDoc, setDoc, serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js';
 
 const $=id=>document.getElementById(id);
-const language=location.pathname.includes('/francais/')?'fr':'de';
+const language=/\/(?:fr|francais)\//.test(location.pathname)?'fr':'de';
 const keys=language==='fr'?['french_cy_progress_v1']:['unregelmaessige_verben_320_328_v2','unregelmaessige_verben_stempelkarte_v4_richtig50'];
 const detailKey=`german_cy_cloud_detail_${language}_v1`;
 let auth,db,user=null,ready=false,lock=false,pending=false,timer=0;
@@ -21,9 +21,9 @@ window.addEventListener('learning-progress-changed',record);
 window.addEventListener('learning-progress-saved',e=>{if(e.detail?.lang===language)schedule()});
 window.addEventListener('storage',e=>{if(keys.includes(e.key)||e.key===detailKey)schedule()});
 const ref=()=>doc(db,'children',CHILD_DOCUMENT_ID,'languages',language);
-function schedule(){if(!ready||lock)return;pending=true;localStorage.setItem(dirtyKey,'yes');status(language==='fr'?'Synchronisation en attente…':'Synchronisierung vorgemerkt…');clearTimeout(timer);timer=setTimeout(upload,2000)}
+function schedule(){if(lock)return;pending=true;localStorage.setItem(dirtyKey,'yes');if(!ready)return;status(language==='fr'?'Synchronisation en attente…':'Synchronisierung vorgemerkt…');clearTimeout(timer);timer=setTimeout(upload,2000)}
 async function upload(){if(!ready||!user||user.uid!==CHILD_AUTH_UID)return;pending=false;try{await setDoc(ref(),{schema:1,lang:language,progress:stored(),detail:detail(),updatedAt:serverTimestamp(),clientTime:new Date().toISOString()});localStorage.removeItem(dirtyKey);status(language==='fr'?'☁ Progrès sauvegardés':'☁ Lernstand gespeichert')}catch(e){pending=true;status('Synchronisation échouée / Speichern fehlgeschlagen: '+e.code);$('cloud-retry').hidden=false}}
-function installCloud(data){localStorage.setItem(adoptedKey,'yes');lock=true;try{for(const k of keys){if(data.progress&&Object.prototype.hasOwnProperty.call(data.progress,k)&&data.progress[k]!==null)localStorage.setItem(k,JSON.stringify(data.progress[k]))}if(own(data.detail))localStorage.setItem(detailKey,JSON.stringify(data.detail))}finally{lock=false}status(language==='fr'?'Progrès chargés. Rechargement de la page…':'Lernstand geladen. Seite wird neu geladen…');location.reload()}
+function installCloud(data){localStorage.setItem(adoptedKey,'yes');localStorage.removeItem(dirtyKey);lock=true;try{for(const k of keys){if(data.progress&&Object.prototype.hasOwnProperty.call(data.progress,k)&&data.progress[k]!==null)localStorage.setItem(k,JSON.stringify(data.progress[k]))}if(own(data.detail))localStorage.setItem(detailKey,JSON.stringify(data.detail))}finally{lock=false}status(language==='fr'?'Progrès chargés. Rechargement de la page…':'Lernstand geladen. Seite wird neu geladen…');location.reload()}
 function chooseUI(show){$('cloud-choose').hidden=!show;$('cloud-login').hidden=true}
 async function connect(){ready=false;clearTimeout(timer);$('cloud-retry').hidden=true;try{
  const snapshot=await getDoc(ref());const local=stored();
@@ -44,4 +44,15 @@ else if(!firebaseConfig.apiKey||firebaseConfig.apiKey.includes('PASTE')||CHILD_A
  $('cloud-retry').onclick=()=>{if(user?.uid!==CHILD_AUTH_UID)return;if(ready)upload();else connect()};
  }catch(e){$('cloud-login').hidden=true;status('Firebase failed to load: '+e.message)}
 }
+// Retry only unsent progress; do not generate unnecessary writes.
+// A pending first-time reconciliation must still be confirmed by the learner.
+function retryUnsent(){
+ if(ready && user?.uid===CHILD_AUTH_UID && localStorage.getItem(dirtyKey)==='yes'){
+   clearTimeout(timer);
+   void upload();
+ }
+}
+window.addEventListener('online',retryUnsent);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryUnsent()});
+setInterval(retryUnsent,180000);
 // A non-privileged browser has only the public Firebase configuration. Firestore rules enforce access.
